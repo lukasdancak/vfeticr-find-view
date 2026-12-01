@@ -399,6 +399,13 @@ h2 {
   font-size: 9px;
 }
 
+.filter-description {
+  display: block;
+  margin: -4px 0 9px;
+  color: var(--muted);
+  font-size: 9px;
+}
+
 .filter-inputs {
   display: grid;
   grid-template-columns: 1fr 10px 1fr;

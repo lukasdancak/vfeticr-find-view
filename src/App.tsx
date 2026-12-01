@@ -14,6 +14,7 @@ import './App.css'
 
 type BoundRange = { min: string; max: string }
 type FilterSet = {
+  vAt: BoundRange
   vec: BoundRange
   lattice: BoundRange
   ratio: BoundRange
@@ -34,11 +35,11 @@ type SortKey =
   | 'fev80Cost'
 
 const STORAGE_KEY = 'vfeticr-price-edits-v1'
-const EMPTY_RANGE: BoundRange = { min: '', max: '' }
-const EMPTY_FILTERS: FilterSet = {
-  vec: EMPTY_RANGE,
-  lattice: EMPTY_RANGE,
-  ratio: EMPTY_RANGE,
+const DEFAULT_FILTERS: FilterSet = {
+  vAt: { min: '30', max: '100' },
+  vec: { min: '4.98', max: '5.3' },
+  lattice: { min: '3.026', max: '3.040' },
+  ratio: { min: '0', max: '90' },
 }
 
 const SORT_COLUMNS: { key: SortKey; label: string; className?: string }[] = [
@@ -326,7 +327,7 @@ function CompositionPlot({
       event.preventDefault()
       event.stopPropagation()
       setZoom((value) =>
-        Math.max(0.5, Math.min(24, value * (event.deltaY < 0 ? 1.15 : 1 / 1.15))),
+        Math.max(0.5, Math.min(64, value * (event.deltaY < 0 ? 1.15 : 1 / 1.15))),
       )
     }
 
@@ -396,9 +397,13 @@ function CompositionPlot({
     if (Math.abs(deltaX) + Math.abs(deltaY) > 2) drag.current.moved = true
     drag.current = { ...drag.current, x: event.clientX, y: event.clientY }
     if (drag.current.mode === 'pan') {
+      const { width, height } = event.currentTarget.getBoundingClientRect()
+      if (!width || !height) return
+      const panDeltaX = (deltaX * 800) / width
+      const panDeltaY = (deltaY * 500) / height
       setPan((current) => ({
-        x: current.x + (deltaX * 800) / event.currentTarget.clientWidth,
-        y: current.y + (deltaY * 500) / event.currentTarget.clientHeight,
+        x: current.x + panDeltaX,
+        y: current.y + panDeltaY,
       }))
     } else {
       setYaw((current) => current + deltaX * 0.008)
@@ -444,14 +449,14 @@ function CompositionPlot({
         }
 
   return (
-    <section className="plot-card" aria-labelledby="plot-title">
+    <section className="plot-card" id="phase-space" aria-labelledby="plot-title">
       <div className="section-heading plot-heading">
         <div>
           <p className="eyebrow">Composition map</p>
           <h2 id="plot-title">Quaternary phase space</h2>
           <p className="section-copy">
             All {rows.length.toLocaleString()} filtered alloys are plotted across every page. Drag to rotate,
-            shift-drag to pan, and click a point to inspect its composition.
+            shift-drag to pan, Ctrl + scroll to zoom (up to 64×), and click a point to inspect its composition.
           </p>
         </div>
         <div className="plot-tools" aria-label="Plot controls">
@@ -470,7 +475,7 @@ function CompositionPlot({
           <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.5, value / 1.35))}>
             −
           </button>
-          <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(24, value * 1.35))}>
+          <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(64, value * 1.35))}>
             +
           </button>
           <button type="button" aria-label="Pan left" onClick={() => setPan((value) => ({ ...value, x: value.x - 45 }))}>←</button>
@@ -623,7 +628,7 @@ function App() {
   const [data, setData] = useState<AlloyData | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
-  const [filters, setFilters] = useState<FilterSet>(EMPTY_FILTERS)
+  const [filters, setFilters] = useState<FilterSet>(DEFAULT_FILTERS)
   const [page, setPage] = useState(0)
   const [pageSize, setPageSize] = useState(1000)
   const [sortKey, setSortKey] = useState<SortKey>('vAt')
@@ -668,6 +673,7 @@ function App() {
     for (let row = 0; row < data.length; row += 1) {
       const ratio = columns[FIELD.vRatio][row]
       if (
+        rangeMatches(columns[FIELD.vAt][row], filters.vAt) &&
         rangeMatches(columns[FIELD.vec][row], filters.vec) &&
         rangeMatches(columns[FIELD.lattice][row], filters.lattice) &&
         (filters.ratio.min === '' && filters.ratio.max === ''
@@ -811,9 +817,10 @@ function App() {
           <span className="brand-context">Materials explorer</span>
         </a>
         <nav className="top-nav" aria-label="Main navigation">
-          <a href="#compositions">Compositions</a>
-          <a href="#prices">Prices</a>
           <a href="#reference">Reference</a>
+          <a href="#prices">Prices</a>
+          <a href="#phase-space">Phase space</a>
+          <a href="#compositions">Compositions</a>
         </nav>
       </header>
 
@@ -844,13 +851,152 @@ function App() {
         </div>
       </section>
 
+      <section className="reference-section" id="reference">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">01 / Element data</p>
+            <h2>Reference properties</h2>
+            <p className="section-copy">
+              Elemental values used for composition averages and atomic-to-weight conversion.
+            </p>
+          </div>
+          <a className="source-link" href={ELEMENTS_SOURCE} target="_blank" rel="noreferrer">
+            Atomic weights: CIAAW 2024 ↗
+          </a>
+        </div>
+        <div className="reference-grid">
+          {ELEMENTS.map((element) => (
+            <article className="reference-card" key={element.symbol}>
+              <div className="reference-card-top">
+                <span className={`element-chip chip-${element.symbol.toLowerCase()}`}>{element.symbol}</span>
+                <span className="structure-tag">{element.structure}</span>
+              </div>
+              <h3>{element.name}</h3>
+              <dl>
+                <div><dt>Atomic mass</dt><dd>{element.atomicMass} <small>g/mol</small></dd></div>
+                <div><dt>Lattice parameter a</dt><dd>{element.lattice.toFixed(3)} <small>Å</small></dd></div>
+                <div><dt>Valence electron concentration</dt><dd>{element.vec} <small>electrons / atom</small></dd></div>
+              </dl>
+              {element.symbol === 'Ti' && (
+                <p className="reference-note">β-Ti room-temperature extrapolation; reported 3.31–3.32 Å at 900 °C.</p>
+              )}
+            </article>
+          ))}
+        </div>
+        <p className="method-note">
+          The displayed average lattice parameter is an atomic-fraction-weighted estimate from elemental
+          reference values; it is not a measured lattice parameter for a synthesized alloy. Atomic weights
+          are CIAAW standard atomic weights (2024); lattice parameter and VEC values are the supplied reference data.
+        </p>
+      </section>
+
+      <section className="price-section" id="prices">
+        <div className="section-heading">
+          <div>
+            <p className="eyebrow">02 / Feedstock economics</p>
+            <h2>Material price guide</h2>
+            <p className="section-copy">
+              Indicative 99% technical-grade ranges. Edit them for your own sourcing scenario.
+            </p>
+          </div>
+          <div className="tier-select-wrap">
+            <label htmlFor="cost-tier">Cost estimate tier</label>
+            <select id="cost-tier" value={tier} onChange={(event) => setTier(event.target.value as PriceTier)}>
+              {PRICE_TIERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+            </select>
+          </div>
+        </div>
+
+        {storageNotice && <p className="notice" role="status">{storageNotice}</p>}
+
+        <div className="price-table-wrap">
+          <table className="price-table">
+            <thead>
+              <tr>
+                <th>Material</th>
+                <th>Purity / form</th>
+                {PRICE_TIERS.map(({ id, label }) => <th key={id}>{label}<small>EUR / kg</small></th>)}
+                <th>Basis / notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              {PRICE_MATERIALS.map((material) => (
+                <tr key={material.symbol}>
+                  <th scope="row">
+                    <span className={`element-chip chip-${material.symbol.toLowerCase()}`}>{material.symbol}</span>
+                    <strong>{material.name}</strong>
+                  </th>
+                  <td className="material-description">
+                    <strong>{material.purity}</strong>
+                    <span>{material.form}</span>
+                  </td>
+                  {PRICE_TIERS.map(({ id }) => {
+                    const key = `${material.symbol}:${id}`
+                    const draft = drafts[key]
+                    return (
+                      <td className="price-input-cell" key={id}>
+                        <div className="price-edit">
+                          <label>
+                            <span className="sr-only">{material.name} {id} minimum price in EUR per kg</span>
+                            <span>€</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={draft?.min ?? ''}
+                              onChange={(event) => updatePriceDraft(material.symbol, id, 'min', event.target.value)}
+                            />
+                          </label>
+                          <span className="range-dash">–</span>
+                          <label>
+                            <span className="sr-only">{material.name} {id} maximum price in EUR per kg</span>
+                            <span>€</span>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={draft?.max ?? ''}
+                              onChange={(event) => updatePriceDraft(material.symbol, id, 'max', event.target.value)}
+                            />
+                          </label>
+                        </div>
+                        {priceErrors[key] && <span className="input-error" role="alert">{priceErrors[key]}</span>}
+                        <button type="button" className="reset-price" onClick={() => resetOnePrice(material.symbol, id)}>
+                          Reset range
+                        </button>
+                      </td>
+                    )
+                  })}
+                  <td className="price-notes">
+                    <span>{material.basis}</span>
+                    <small>{material.note}</small>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="price-footer">
+          <p>
+            FeV80 bulk is quoted per kilogram of contained vanadium and is converted to an effective alloy price
+            using its 80 wt.% V content. Retail is interpreted as per kilogram of alloy. Cost estimates assume
+            100% material yield and exclude processing, shipping, and taxes.
+          </p>
+          <button type="button" className="button button-subtle" onClick={resetAllPrices}>
+            Restore all defaults
+          </button>
+        </div>
+      </section>
+
+      <CompositionPlot data={data} rows={filteredRows} />
+
       <section className="workspace-section" id="compositions">
         <div className="section-heading">
           <div>
-            <p className="eyebrow">01 / Alloy dataset</p>
+            <p className="eyebrow">04 / Alloy dataset</p>
             <h2>Composition explorer</h2>
             <p className="section-copy">
-              Filter the complete integer composition grid, then inspect each result in the quaternary map.
+              Filter the complete integer composition grid and inspect the matching compositions in the table.
             </p>
           </div>
           <div className="result-stat">
@@ -869,7 +1015,7 @@ function App() {
               type="button"
               className="button button-subtle"
               onClick={() => {
-                setFilters(EMPTY_FILTERS)
+                setFilters(DEFAULT_FILTERS)
                 setPage(0)
               }}
             >
@@ -877,6 +1023,15 @@ function App() {
             </button>
           </div>
           <div className="filter-grid">
+            <FilterControl
+              label="Vanadium atomic percentage"
+              unit="at.%"
+              range={filters.vAt}
+              min={30}
+              max={100}
+              step={1}
+              onChange={(bound, value) => updateFilter('vAt', bound, value)}
+            />
             <FilterControl
               label="Average VEC"
               unit="electrons / atom"
@@ -889,6 +1044,7 @@ function App() {
             <FilterControl
               label="Average lattice parameter"
               unit="Å"
+              description="Zoom the map with Ctrl + scroll (up to 64×). Set composition filters and browse results in the section below."
               range={filters.lattice}
               min={2.866}
               max={3.27}
@@ -1014,144 +1170,6 @@ function App() {
           </div>
         </div>
 
-        <CompositionPlot data={data} rows={filteredRows} />
-      </section>
-
-      <section className="price-section" id="prices">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">02 / Feedstock economics</p>
-            <h2>Material price guide</h2>
-            <p className="section-copy">
-              Indicative 99% technical-grade ranges. Edit them for your own sourcing scenario.
-            </p>
-          </div>
-          <div className="tier-select-wrap">
-            <label htmlFor="cost-tier">Cost estimate tier</label>
-            <select id="cost-tier" value={tier} onChange={(event) => setTier(event.target.value as PriceTier)}>
-              {PRICE_TIERS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
-            </select>
-          </div>
-        </div>
-
-        {storageNotice && <p className="notice" role="status">{storageNotice}</p>}
-
-        <div className="price-table-wrap">
-          <table className="price-table">
-            <thead>
-              <tr>
-                <th>Material</th>
-                <th>Purity / form</th>
-                {PRICE_TIERS.map(({ id, label }) => <th key={id}>{label}<small>EUR / kg</small></th>)}
-                <th>Basis / notes</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PRICE_MATERIALS.map((material) => (
-                <tr key={material.symbol}>
-                  <th scope="row">
-                    <span className={`element-chip chip-${material.symbol.toLowerCase()}`}>{material.symbol}</span>
-                    <strong>{material.name}</strong>
-                  </th>
-                  <td className="material-description">
-                    <strong>{material.purity}</strong>
-                    <span>{material.form}</span>
-                  </td>
-                  {PRICE_TIERS.map(({ id }) => {
-                    const key = `${material.symbol}:${id}`
-                    const draft = drafts[key]
-                    return (
-                      <td className="price-input-cell" key={id}>
-                        <div className="price-edit">
-                          <label>
-                            <span className="sr-only">{material.name} {id} minimum price in EUR per kg</span>
-                            <span>€</span>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={draft?.min ?? ''}
-                              onChange={(event) => updatePriceDraft(material.symbol, id, 'min', event.target.value)}
-                            />
-                          </label>
-                          <span className="range-dash">–</span>
-                          <label>
-                            <span className="sr-only">{material.name} {id} maximum price in EUR per kg</span>
-                            <span>€</span>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={draft?.max ?? ''}
-                              onChange={(event) => updatePriceDraft(material.symbol, id, 'max', event.target.value)}
-                            />
-                          </label>
-                        </div>
-                        {priceErrors[key] && <span className="input-error" role="alert">{priceErrors[key]}</span>}
-                        <button type="button" className="reset-price" onClick={() => resetOnePrice(material.symbol, id)}>
-                          Reset range
-                        </button>
-                      </td>
-                    )
-                  })}
-                  <td className="price-notes">
-                    <span>{material.basis}</span>
-                    <small>{material.note}</small>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="price-footer">
-          <p>
-            FeV80 bulk is quoted per kilogram of contained vanadium and is converted to an effective alloy price
-            using its 80 wt.% V content. Retail is interpreted as per kilogram of alloy. Cost estimates assume
-            100% material yield and exclude processing, shipping, and taxes.
-          </p>
-          <button type="button" className="button button-subtle" onClick={resetAllPrices}>
-            Restore all defaults
-          </button>
-        </div>
-      </section>
-
-      <section className="reference-section" id="reference">
-        <div className="section-heading">
-          <div>
-            <p className="eyebrow">03 / Element data</p>
-            <h2>Reference properties</h2>
-            <p className="section-copy">
-              Elemental values used for composition averages and atomic-to-weight conversion.
-            </p>
-          </div>
-          <a className="source-link" href={ELEMENTS_SOURCE} target="_blank" rel="noreferrer">
-            Atomic weights: CIAAW 2024 ↗
-          </a>
-        </div>
-        <div className="reference-grid">
-          {ELEMENTS.map((element) => (
-            <article className="reference-card" key={element.symbol}>
-              <div className="reference-card-top">
-                <span className={`element-chip chip-${element.symbol.toLowerCase()}`}>{element.symbol}</span>
-                <span className="structure-tag">{element.structure}</span>
-              </div>
-              <h3>{element.name}</h3>
-              <dl>
-                <div><dt>Atomic mass</dt><dd>{element.atomicMass} <small>g/mol</small></dd></div>
-                <div><dt>Lattice parameter a</dt><dd>{element.lattice.toFixed(3)} <small>Å</small></dd></div>
-                <div><dt>Valence electron concentration</dt><dd>{element.vec} <small>electrons / atom</small></dd></div>
-              </dl>
-              {element.symbol === 'Ti' && (
-                <p className="reference-note">β-Ti room-temperature extrapolation; reported 3.31–3.32 Å at 900 °C.</p>
-              )}
-            </article>
-          ))}
-        </div>
-        <p className="method-note">
-          The displayed average lattice parameter is an atomic-fraction-weighted estimate from elemental
-          reference values; it is not a measured lattice parameter for a synthesized alloy. Atomic weights
-          are CIAAW standard atomic weights (2024); lattice parameter and VEC values are the supplied reference data.
-        </p>
       </section>
 
       <footer className="site-footer">
@@ -1165,6 +1183,7 @@ function App() {
 function FilterControl({
   label,
   unit,
+  description,
   range,
   min,
   max,
@@ -1173,6 +1192,7 @@ function FilterControl({
 }: {
   label: string
   unit: string
+  description?: string
   range: BoundRange
   min: number
   max: number
@@ -1184,6 +1204,7 @@ function FilterControl({
     <fieldset className="filter-control">
       <legend>{label}</legend>
       <span className="filter-unit">{unit}</span>
+      {description && <span className="filter-description">{description}</span>}
       <div className="filter-inputs">
         <label>
           <span>Min</span>
