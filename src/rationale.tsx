@@ -9,9 +9,9 @@ export default function DefaultFilterRationale() {
   return (
     <main className="app-shell rationale-page">
       <header className="topbar">
-        <a className="brand-lockup" href={homeUrl} aria-label="Alloy Atlas home">
+        <a className="brand-lockup" href={homeUrl} aria-label="VFeTiCr Alloy Atlas home">
           <span className="brand-mark">V</span>
-          <span>Alloy Atlas</span>
+          <span>VFeTiCr Alloy Atlas</span>
           <span className="brand-divider">/</span>
           <span className="brand-context">Filter rationale</span>
         </a>
@@ -21,7 +21,7 @@ export default function DefaultFilterRationale() {
       </header>
 
       <article className="rationale-content">
-        <p className="eyebrow">Alloy Atlas / Methodology</p>
+        <p className="eyebrow">VFeTiCr Alloy Atlas / Methodology</p>
         <h1>Default Filter Rationale</h1>
         <p className="section-copy rationale-intro">
           The default filter ranges are derived from published studies on V–Fe–Ti–Cr hydrogen storage alloys,
@@ -60,8 +60,8 @@ export default function DefaultFilterRationale() {
       </article>
 
       <footer className="site-footer">
-        <span>ALLOY ATLAS / V–FE–TI–CR COMPOSITION EXPLORER</span>
-        <a href={homeUrl}>Return to Alloy Atlas</a>
+        <span>VFETICR ALLOY ATLAS / COMPOSITION EXPLORER</span>
+        <a href={homeUrl}>Return to VFeTiCr Alloy Atlas</a>
       </footer>
     </main>
   )

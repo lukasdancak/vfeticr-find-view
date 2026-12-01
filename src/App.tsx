@@ -789,7 +789,7 @@ function App() {
       <main className="app-shell loading-shell">
         <header className="brand-lockup">
           <span className="brand-mark">V</span>
-          <span>Alloy Atlas</span>
+          <span>VFeTiCr Alloy Atlas</span>
         </header>
         <section className="loading-card" aria-live="polite">
           <span className="loading-orbit" aria-hidden="true"></span>
@@ -816,9 +816,9 @@ function App() {
   return (
     <main className="app-shell">
       <header className="topbar">
-        <a className="brand-lockup" href="#top" aria-label="Alloy Atlas home">
+        <a className="brand-lockup" href="#top" aria-label="VFeTiCr Alloy Atlas home">
           <span className="brand-mark">V</span>
-          <span>Alloy Atlas</span>
+          <span>VFeTiCr Alloy Atlas</span>
           <span className="brand-divider">/</span>
           <span className="brand-context">Materials explorer</span>
         </a>
@@ -1223,7 +1223,7 @@ function App() {
       </section>
 
       <footer className="site-footer">
-        <span>ALLOY ATLAS / V–FE–TI–CR COMPOSITION EXPLORER</span>
+        <span>VFETICR ALLOY ATLAS / COMPOSITION EXPLORER</span>
         <span>{totalCountLabel} PRECALCULATED COMPOSITIONS</span>
       </footer>
     </main>
