@@ -25,3 +25,6 @@ dist-ssr
 
 # Local project specification
 SPEC.md
+
+# Generated compressed alloy dataset (recreated by npm run dev/build)
+public/alloys.data
