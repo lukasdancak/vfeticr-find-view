@@ -28,3 +28,4 @@ SPEC.md
 
 # Generated compressed alloy dataset (recreated by npm run dev/build)
 public/alloys.data
+public/alloys.bin.gz
