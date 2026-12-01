@@ -647,20 +647,51 @@ input::placeholder {
   font-size: 10px;
 }
 
-.plot-canvas {
-  width: 100%;
+.zoom-level {
+  align-self: center;
+  min-width: 42px;
+  color: var(--muted);
+  font: 10px var(--mono);
+  text-align: center;
 }
 
-.plot-canvas svg {
-  display: block;
+.plot-canvas {
+  position: relative;
   width: 100%;
+  max-width: 832px;
+  margin: 0 auto;
   max-height: 520px;
+  aspect-ratio: 8 / 5;
+  overflow: hidden;
   touch-action: none;
   cursor: grab;
 }
 
-.plot-canvas svg:active {
+.plot-canvas:active {
   cursor: grabbing;
+}
+
+.plot-canvas svg,
+.plot-points {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+}
+
+.plot-grid,
+.plot-labels {
+  pointer-events: none;
+}
+
+.plot-points {
+  pointer-events: none;
+}
+
+.selected-point-ring {
+  fill: none;
+  stroke: #fff7df;
+  stroke-width: 2;
 }
 
 .tetra-face {
@@ -729,6 +760,27 @@ input::placeholder {
   margin: 0;
   color: var(--faint);
   text-align: right;
+}
+
+.point-details {
+  display: flex;
+  align-items: flex-start;
+}
+
+.point-cycle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.point-cycle button {
+  border: 1px solid #354039;
+  border-radius: 4px;
+  padding: 3px 6px;
+  background: #202722;
+  color: var(--muted);
+  font-size: 10px;
+  cursor: pointer;
 }
 
 .point-details {
@@ -1282,10 +1334,6 @@ input::placeholder {
 
   .plot-tools {
     justify-content: start;
-  }
-
-  .plot-canvas svg {
-    min-height: 250px;
   }
 
   .plot-caption {

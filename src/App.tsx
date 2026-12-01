@@ -233,22 +233,25 @@ function valueForSort(
   return columns[COLUMN_INDEX[key]][row]
 }
 
-function projectPoint(
-  point: { x: number; y: number; z: number },
+function createProjector(
   yaw: number,
   pitch: number,
   zoom: number,
+  panX: number,
+  panY: number,
 ) {
   const cosYaw = Math.cos(yaw)
   const sinYaw = Math.sin(yaw)
   const cosPitch = Math.cos(pitch)
   const sinPitch = Math.sin(pitch)
-  const x = point.x * cosYaw - point.z * sinYaw
-  const z1 = point.x * sinYaw + point.z * cosYaw
-  const y = point.y * cosPitch - z1 * sinPitch
-  const z = point.y * sinPitch + z1 * cosPitch
-  const scale = (140 * zoom) / (3.4 - z * 0.34)
-  return { x: 400 + x * scale, y: 250 - y * scale, depth: z }
+  return (point: { x: number; y: number; z: number }) => {
+    const x = point.x * cosYaw - point.z * sinYaw
+    const z1 = point.x * sinYaw + point.z * cosYaw
+    const y = point.y * cosPitch - z1 * sinPitch
+    const z = point.y * sinPitch + z1 * cosPitch
+    const scale = (140 * zoom) / (3.4 - z * 0.34)
+    return { x: 400 + panX + x * scale, y: 250 + panY - y * scale, depth: z }
+  }
 }
 
 function CompositionPlot({
@@ -258,16 +261,28 @@ function CompositionPlot({
   data: AlloyData
   rows: number[]
 }) {
+  const plotRef = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
   const [yaw, setYaw] = useState(-0.56)
   const [pitch, setPitch] = useState(0.42)
   const [zoom, setZoom] = useState(1)
-  const [hoveredRow, setHoveredRow] = useState<number | null>(null)
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null)
+  const [pan, setPan] = useState({ x: 0, y: 0 })
+  const [pickedRows, setPickedRows] = useState<number[]>([])
+  const [pickedIndex, setPickedIndex] = useState(0)
+  const drag = useRef<{
+    id: number
+    x: number
+    y: number
+    mode: 'rotate' | 'pan'
+    moved: boolean
+  } | null>(null)
 
-  const projectedVertices = useMemo(
-    () => VERTICES.map((vertex) => projectPoint(vertex, yaw, pitch, zoom)),
-    [yaw, pitch, zoom],
+  const project = useMemo(
+    () => createProjector(yaw, pitch, zoom, pan.x, pan.y),
+    [yaw, pitch, zoom, pan],
   )
+
+  const projectedVertices = useMemo(() => VERTICES.map(project), [project])
 
   const projectedRows = useMemo(
     () =>
@@ -295,13 +310,29 @@ function CompositionPlot({
           }
           return {
             row,
-            ...projectPoint(point, yaw, pitch, zoom),
+            ...project(point),
             ratio: data.columns[FIELD.vRatio][row],
           }
-        })
-        .sort((a, b) => a.depth - b.depth),
-    [data, rows, yaw, pitch, zoom],
+        }),
+    [data, rows, project],
   )
+
+  useEffect(() => {
+    const plot = plotRef.current
+    if (!plot) return
+
+    const handleWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return
+      event.preventDefault()
+      event.stopPropagation()
+      setZoom((value) =>
+        Math.max(0.5, Math.min(24, value * (event.deltaY < 0 ? 1.15 : 1 / 1.15))),
+      )
+    }
+
+    plot.addEventListener('wheel', handleWheel, { passive: false })
+    return () => plot.removeEventListener('wheel', handleWheel)
+  }, [])
 
   const projectedFaces = FACES.map((face) => ({
     points: face.map((index) => projectedVertices[index]),
@@ -309,16 +340,96 @@ function CompositionPlot({
       face.reduce<number>((sum, index) => sum + projectedVertices[index].depth, 0) / 3,
   })).sort((a, b) => a.depth - b.depth)
 
-  const changePointer = (event: ReactPointerEvent<SVGSVGElement>) => {
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const draw = () => {
+      const bounds = canvas.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return
+      const pixelRatio = window.devicePixelRatio || 1
+      canvas.width = Math.round(bounds.width * pixelRatio)
+      canvas.height = Math.round(bounds.height * pixelRatio)
+      const context = canvas.getContext('2d')
+      if (!context) return
+      context.setTransform(
+        (bounds.width / 800) * pixelRatio,
+        0,
+        0,
+        (bounds.height / 500) * pixelRatio,
+        0,
+        0,
+      )
+      context.clearRect(0, 0, 800, 500)
+
+      for (const point of projectedRows) {
+        if (point.x < -5 || point.x > 805 || point.y < -5 || point.y > 505) continue
+        context.beginPath()
+        context.arc(point.x, point.y, 2.25, 0, Math.PI * 2)
+        context.fillStyle = Number.isNaN(point.ratio)
+          ? 'rgba(217, 212, 200, .78)'
+          : `hsla(${188 - point.ratio * 145}, 78%, 63%, .78)`
+        context.fill()
+      }
+
+      const row = pickedRows[pickedIndex]
+      const selected = projectedRows.find((point) => point.row === row)
+      if (selected && selected.x >= 0 && selected.x <= 800 && selected.y >= 0 && selected.y <= 500) {
+        context.beginPath()
+        context.arc(selected.x, selected.y, 7, 0, Math.PI * 2)
+        context.strokeStyle = '#fff7df'
+        context.lineWidth = 2
+        context.stroke()
+      }
+    }
+
+    draw()
+    const observer = new ResizeObserver(draw)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [projectedRows, pickedRows, pickedIndex])
+
+  const changePointer = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag.current || drag.current.id !== event.pointerId) return
     const deltaX = event.clientX - drag.current.x
     const deltaY = event.clientY - drag.current.y
+    if (Math.abs(deltaX) + Math.abs(deltaY) > 2) drag.current.moved = true
     drag.current = { ...drag.current, x: event.clientX, y: event.clientY }
-    setYaw((current) => current + deltaX * 0.008)
-    setPitch((current) => Math.max(-1.3, Math.min(1.3, current + deltaY * 0.008)))
+    if (drag.current.mode === 'pan') {
+      setPan((current) => ({
+        x: current.x + (deltaX * 800) / event.currentTarget.clientWidth,
+        y: current.y + (deltaY * 500) / event.currentTarget.clientHeight,
+      }))
+    } else {
+      setYaw((current) => current + deltaX * 0.008)
+      setPitch((current) => Math.max(-1.3, Math.min(1.3, current + deltaY * 0.008)))
+    }
   }
 
-  const selectedRow = hoveredRow
+  const pointAt = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return {
+      x: ((event.clientX - bounds.left) / bounds.width) * 800,
+      y: ((event.clientY - bounds.top) / bounds.height) * 500,
+    }
+  }
+
+  const pickAtPointer = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (drag.current?.moved) return
+    const point = pointAt(event)
+    const candidates: { row: number; distance: number }[] = []
+    for (const candidate of projectedRows) {
+      const distance = Math.hypot(candidate.x - point.x, candidate.y - point.y)
+      if (distance <= 9) candidates.push({ row: candidate.row, distance })
+    }
+    candidates.sort((a, b) => a.distance - b.distance || a.row - b.row)
+    setPickedRows(candidates.slice(0, 100).map((candidate) => candidate.row))
+    setPickedIndex(0)
+  }
+
+  const pickedRow = pickedRows[pickedIndex] ?? null
+  const selectedPoint = projectedRows.find((point) => point.row === pickedRow)
+  const selectedRow = selectedPoint?.row ?? null
   const selectedValues =
     selectedRow === null
       ? null
@@ -339,7 +450,8 @@ function CompositionPlot({
           <p className="eyebrow">Composition map</p>
           <h2 id="plot-title">Quaternary phase space</h2>
           <p className="section-copy">
-            Each point is one alloy from the current filtered page. Drag to rotate.
+            All {rows.length.toLocaleString()} filtered alloys are plotted across every page. Drag to rotate,
+            shift-drag to pan, and click a point to inspect its composition.
           </p>
         </div>
         <div className="plot-tools" aria-label="Plot controls">
@@ -355,12 +467,17 @@ function CompositionPlot({
           <button type="button" aria-label="Tilt down" onClick={() => setPitch((value) => Math.min(1.3, value + 0.16))}>
             ↓
           </button>
-          <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.7, value - 0.1))}>
+          <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.5, value / 1.35))}>
             −
           </button>
-          <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(1.5, value + 0.1))}>
+          <button type="button" aria-label="Zoom in" onClick={() => setZoom((value) => Math.min(24, value * 1.35))}>
             +
           </button>
+          <button type="button" aria-label="Pan left" onClick={() => setPan((value) => ({ ...value, x: value.x - 45 }))}>←</button>
+          <button type="button" aria-label="Pan right" onClick={() => setPan((value) => ({ ...value, x: value.x + 45 }))}>→</button>
+          <button type="button" aria-label="Pan up" onClick={() => setPan((value) => ({ ...value, y: value.y - 45 }))}>↑</button>
+          <button type="button" aria-label="Pan down" onClick={() => setPan((value) => ({ ...value, y: value.y + 45 }))}>↓</button>
+          <span className="zoom-level">{Math.round(zoom * 100)}%</span>
           <button
             type="button"
             className="reset-view"
@@ -368,6 +485,9 @@ function CompositionPlot({
               setYaw(-0.56)
               setPitch(0.42)
               setZoom(1)
+              setPan({ x: 0, y: 0 })
+              setPickedRows([])
+              setPickedIndex(0)
             }}
           >
             Reset view
@@ -375,22 +495,36 @@ function CompositionPlot({
         </div>
       </div>
 
-      <div className="plot-canvas">
+      <div
+        ref={plotRef}
+        className="plot-canvas"
+        onPointerDown={(event) => {
+          const mode = event.shiftKey || event.button === 1 ? 'pan' : 'rotate'
+          drag.current = {
+            id: event.pointerId,
+            x: event.clientX,
+            y: event.clientY,
+            mode,
+            moved: false,
+          }
+          event.currentTarget.setPointerCapture(event.pointerId)
+        }}
+        onPointerMove={changePointer}
+        onPointerUp={(event) => {
+          if (drag.current?.id !== event.pointerId) return
+          if (!drag.current.moved) pickAtPointer(event)
+          drag.current = null
+        }}
+        onPointerCancel={() => {
+          drag.current = null
+        }}
+        role="group"
+        aria-label="Interactive composition tetrahedron. Click points to inspect alloy compositions."
+      >
         <svg
+          className="plot-grid"
           viewBox="0 0 800 500"
-          role="img"
-          aria-label={`Three-dimensional quaternary composition tetrahedron with ${rows.length.toLocaleString()} alloy points. Use the table to inspect all composition data.`}
-          onPointerDown={(event) => {
-            drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
-            event.currentTarget.setPointerCapture(event.pointerId)
-          }}
-          onPointerMove={changePointer}
-          onPointerUp={(event) => {
-            if (drag.current?.id === event.pointerId) drag.current = null
-          }}
-          onPointerCancel={() => {
-            drag.current = null
-          }}
+          aria-hidden="true"
         >
           <defs>
             <radialGradient id="plotGlow">
@@ -416,21 +550,17 @@ function CompositionPlot({
               className="tetra-edge"
             />
           ))}
-          {projectedRows.map((point) => (
+        </svg>
+        <canvas ref={canvasRef} className="plot-points" aria-hidden="true" />
+        <svg className="plot-labels" viewBox="0 0 800 500" aria-hidden="true">
+          {selectedPoint && (
             <circle
-              key={point.row}
-              cx={point.x}
-              cy={point.y}
-              r={hoveredRow === point.row ? 5 : 2.8}
-              fill={Number.isNaN(point.ratio) ? '#d9d4c8' : `hsl(${188 - point.ratio * 145} 78% 63%)`}
-              fillOpacity={hoveredRow === point.row ? 1 : 0.72}
-              stroke={hoveredRow === point.row ? '#fff7df' : 'none'}
-              strokeWidth="1.5"
-              onPointerEnter={() => setHoveredRow(point.row)}
-              onPointerLeave={() => setHoveredRow(null)}
-              aria-hidden="true"
+              cx={selectedPoint.x}
+              cy={selectedPoint.y}
+              r="8"
+              className="selected-point-ring"
             />
-          ))}
+          )}
           {VERTICES.map((vertex, index) => {
             const point = projectedVertices[index]
             const dx = point.x < 400 ? -18 : 18
@@ -450,7 +580,7 @@ function CompositionPlot({
       <div className="plot-caption">
         <div className="plot-legend">
           <span className="legend-dot"></span>
-          {rows.length.toLocaleString()} visible composition points
+          {rows.length.toLocaleString()} filtered points · all pages
         </div>
         {selectedValues ? (
           <p className="point-details" aria-live="polite">
@@ -461,9 +591,28 @@ function CompositionPlot({
               {' · '}ā {selectedValues.lattice.toFixed(4)} Å
               {' · '}VEC {selectedValues.vec.toFixed(2)}
             </span>
+            {pickedRows.length > 1 && (
+              <span className="point-cycle">
+                {pickedIndex + 1} of {pickedRows.length} nearby points
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPickedIndex((value) => (value + pickedRows.length - 1) % pickedRows.length)
+                  }
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPickedIndex((value) => (value + 1) % pickedRows.length)}
+                >
+                  Next
+                </button>
+              </span>
+            )}
           </p>
         ) : (
-          <p className="plot-hint">Hover over a point to inspect its composition.</p>
+          <p className="plot-hint">Click a point to select it and show its composition.</p>
         )}
       </div>
     </section>
@@ -865,7 +1014,7 @@ function App() {
           </div>
         </div>
 
-        <CompositionPlot data={data} rows={visibleRows} />
+        <CompositionPlot data={data} rows={filteredRows} />
       </section>
 
       <section className="price-section" id="prices">
