@@ -413,7 +413,7 @@ function CompositionPlot({
       }))
     } else {
       setYaw((current) => current + deltaX * 0.008)
-      setPitch((current) => Math.max(-1.3, Math.min(1.3, current + deltaY * 0.008)))
+      setPitch((current) => current + deltaY * 0.008)
     }
   }
 
@@ -472,10 +472,10 @@ function CompositionPlot({
           <button type="button" aria-label="Rotate right" onClick={() => setYaw((value) => value + 0.18)}>
             ↷
           </button>
-          <button type="button" aria-label="Tilt up" onClick={() => setPitch((value) => Math.max(-1.3, value - 0.16))}>
+          <button type="button" aria-label="Tilt up" onClick={() => setPitch((value) => value - 0.16)}>
             ↑
           </button>
-          <button type="button" aria-label="Tilt down" onClick={() => setPitch((value) => Math.min(1.3, value + 0.16))}>
+          <button type="button" aria-label="Tilt down" onClick={() => setPitch((value) => value + 0.16)}>
             ↓
           </button>
           <button type="button" aria-label="Zoom out" onClick={() => setZoom((value) => Math.max(0.5, value / 1.35))}>
