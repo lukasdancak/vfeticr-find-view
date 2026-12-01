@@ -35,6 +35,12 @@ type SortKey =
   | 'fev80Cost'
 
 const STORAGE_KEY = 'vfeticr-price-edits-v1'
+const EMPTY_FILTERS: FilterSet = {
+  vAt: { min: '', max: '' },
+  vec: { min: '', max: '' },
+  lattice: { min: '', max: '' },
+  ratio: { min: '', max: '' },
+}
 const DEFAULT_FILTERS: FilterSet = {
   vAt: { min: '30', max: '100' },
   vec: { min: '4.98', max: '5.3' },
@@ -1011,17 +1017,61 @@ function App() {
               <h3 id="filter-title">Narrow the composition space</h3>
               <p>Inclusive property ranges · clear a field to remove that bound</p>
             </div>
-            <button
-              type="button"
-              className="button button-subtle"
-              onClick={() => {
-                setFilters(DEFAULT_FILTERS)
-                setPage(0)
-              }}
-            >
-              Clear filters
-            </button>
+            <div className="panel-actions">
+              <button
+                type="button"
+                className="button button-subtle"
+                onClick={() => {
+                  setFilters(EMPTY_FILTERS)
+                  setPage(0)
+                }}
+              >
+                Clear filters
+              </button>
+              <button
+                type="button"
+                className="button button-subtle"
+                onClick={() => {
+                  setFilters(DEFAULT_FILTERS)
+                  setPage(0)
+                }}
+              >
+                Restore defaults
+              </button>
+            </div>
           </div>
+          <details className="filter-explanation">
+            <summary>See explanation of default values</summary>
+            <div className="filter-explanation-content">
+              <h4>Default Filter Settings</h4>
+              <p>
+                Default ranges reflect literature targets for V–Fe–Ti–Cr hydrogen storage alloys, widened
+                slightly with screening buffers:
+              </p>
+              <ul>
+                <li>
+                  <strong>V (30–100 at.%):</strong> Maintains a primary BCC phase and suppresses secondary
+                  phase growth typically seen below 30–40 at.% V.
+                </li>
+                <li>
+                  <strong>Average VEC (4.98–5.30 e⁻/atom):</strong> Buffered around the reported optimal
+                  sorption window (~5.03–5.13, up to 5.25).
+                </li>
+                <li>
+                  <strong>Average Lattice Parameter (3.026–3.040 Å):</strong> Buffered around reported
+                  thresholds for high absorption (&gt;3.030 Å) and peak desorption (~3.036 Å).
+                </li>
+                <li>
+                  <strong>V / (V + Fe) (0–90 wt.%):</strong> Accommodates cost-effective synthesis using
+                  commercial FeV80 (~80 wt.% V nominal) while allowing a buffer for blends supplemented with
+                  pure vanadium.
+                </li>
+              </ul>
+              <a className="read-more-link" href={`${import.meta.env.BASE_URL}default-filter-rationale/`}>
+                Read more
+              </a>
+            </div>
+          </details>
           <div className="filter-grid">
             <FilterControl
               label="Vanadium atomic percentage"
