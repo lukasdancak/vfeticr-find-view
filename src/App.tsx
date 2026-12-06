@@ -1094,7 +1094,6 @@ function App() {
             <FilterControl
               label="Average lattice parameter"
               unit="Å"
-              description="Zoom the map with Ctrl + scroll (up to 64×). Set composition filters and browse results in the section below."
               range={filters.lattice}
               min={2.866}
               max={3.27}
